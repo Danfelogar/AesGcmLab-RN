@@ -1,97 +1,79 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# AesGcmLab 🔐
 
-# Getting Started
+A React Native CLI mini-lab for learning **AES-256-GCM** encryption hands-on.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+## What it demonstrates
 
-## Step 1: Start Metro
+| Step | What you see |
+|------|-------------|
+| Key Generation | Random 256-bit key or PBKDF2-derived from passphrase |
+| Encryption | Ciphertext (hex) + IV (12 bytes) + Auth Tag (16 bytes) |
+| Decryption | Plaintext + integrity verification result |
+| Tamper Test | Flip one byte → auth tag mismatch → GCM integrity proven |
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+## Libraries used
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+| Library | Role |
+|---------|------|
+| `react-native-quick-crypto` | Primary engine — native C++/JSI, true AES-256-GCM |
+| `crypto-js` | Fallback engine — pure JS (AES-CTR + HMAC-SHA256 auth tag) |
 
-```sh
-# Using npm
-npm start
+> **Note on the fallback**: `crypto-js` has no native GCM mode. The fallback
+> uses AES-CTR (same keystream as GCM) + HMAC-SHA256 as an authentication tag,
+> which provides equivalent Authenticated Encryption in software. For production
+> always use `react-native-quick-crypto`.
 
-# OR using Yarn
+## Installation
+
+```bash
+# 1. Install dependencies
+yarn add react-native-quick-crypto react-native-nitro-modules react-native-quick-base64 crypto-js
+yarn add --dev @types/crypto-js
+
+# 2. iOS: install pods
+cd ios && pod install && cd ..
+
+# 3. Start the app
 yarn start
+yarn android   # or yarn ios
 ```
 
-## Step 2: Build and run your app
+## File structure
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
-
-### Android
-
-```sh
-# Using npm
-npm run android
-
-# OR using Yarn
-yarn android
+```
+AesGcmLab/
+├── App.tsx                          ← entry point (calls install())
+└── src/
+    ├── crypto/
+    │   └── aesGcm.ts                ← all crypto logic (encrypt / decrypt / keygen)
+    ├── components/
+    │   ├── CryptoCard.tsx           ← reusable display card
+    │   └── StepDivider.tsx          ← pipeline step separator
+    ├── screens/
+    │   └── AesGcmScreen.tsx         ← main lab UI
+    └── theme/
+        └── index.ts                 ← design tokens (colors, spacing)
 ```
 
-### iOS
+## Key concepts
 
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
+### AES-256-GCM
+- **AES** = block cipher (128-bit blocks)
+- **256** = key length (256 bits = 32 bytes)
+- **GCM** = Galois/Counter Mode — authenticated encryption
+  - Provides both *confidentiality* and *integrity*
+  - Generates an **Auth Tag** that detects any tampering
+  - Uses a 96-bit **IV/Nonce** (never reuse the same IV with the same key!)
 
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
+### Why GCM > CBC?
+| Feature | CBC | GCM |
+|---------|-----|-----|
+| Confidentiality | ✓ | ✓ |
+| Integrity check | ✗ (needs HMAC) | ✓ (built-in tag) |
+| Padding required | ✓ (PKCS7) | ✗ |
+| Parallelizable | ✗ | ✓ |
 
-```sh
-bundle install
-```
-
-Then, and every time you update your native dependencies, run:
-
-```sh
-bundle exec pod install
-```
-
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
-
-```sh
-# Using npm
-npm run ios
-
-# OR using Yarn
-yarn ios
-```
-
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
-
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
-
-## Step 3: Modify your app
-
-Now that you have successfully run the app, let's make changes!
-
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
-
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
-
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
-
-## Congratulations! :tada:
-
-You've successfully run and modified your React Native App. :partying_face:
-
-### Now what?
-
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
-
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+### Tamper Test
+The **⚠ Tamper Test** button flips one byte of the ciphertext before decrypting.
+With true GCM (`quick-crypto`), the auth tag check will fail immediately.
+This proves that GCM **detects ciphertext modification** — a core security property.
